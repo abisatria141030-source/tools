@@ -1,2 +1,846 @@
-# tools
-web for daily
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ourbit web</title>
+<meta name="claude:search" content="ORBIT adalah dashboard pribadi bergaya minimalis dan glassmorphism untuk memantau jam, tugas, dan statistik produktivitas harian. Pengguna bisa menambah tugas dengan prioritas dan deadline, serta melihat progres di grafik.">
+<meta name="description" content="ORBIT — pusat kendali aktivitas pribadi.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0d0e12;
+    --surface: rgba(255, 255, 255, 0.04);
+    --surface-strong: rgba(255, 255, 255, 0.07);
+    --border: rgba(255, 255, 255, 0.08);
+    --text: #eceef5;
+    --muted: #8a8fa3;
+    --accent: #7b8cff;
+    --accent-2: #5ee0d6;
+    --danger: #ff6b8a;
+    --warn: #ffc56b;
+    --ok: #6be6a0;
+    box-sizing: border-box;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #f2f3f7;
+      --surface: rgba(255, 255, 255, 0.6);
+      --surface-strong: rgba(255, 255, 255, 0.85);
+      --border: rgba(20, 22, 30, 0.08);
+      --text: #1b1d26;
+      --muted: #666b7d;
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #f2f3f7;
+    --surface: rgba(255, 255, 255, 0.6);
+    --surface-strong: rgba(255, 255, 255, 0.85);
+    --border: rgba(20, 22, 30, 0.08);
+    --text: #1b1d26;
+    --muted: #666b7d;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: Inter, system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    min-height: 100%;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    width: 220px;
+    flex-shrink: 0;
+    padding: 24px 16px;
+    border-right: 1px solid var(--border);
+    background: var(--surface);
+    backdrop-filter: blur(12px);
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .brand { font-weight: 700; letter-spacing: 0.12em; font-size: 18px; padding: 0 8px; }
+  .brand span { color: var(--accent); }
+  .nav { display: flex; flex-direction: column; gap: 4px; }
+  .nav button {
+    display: flex; align-items: center; gap: 10px;
+    background: none; border: 0; color: var(--muted);
+    padding: 10px 12px; border-radius: 10px; font: inherit; font-size: 14px;
+    cursor: pointer; text-align: left;
+  }
+  .nav button:hover { background: var(--surface-strong); color: var(--text); }
+  .nav button.active { background: var(--surface-strong); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
+  .nav button .soon { margin-left: auto; font-size: 10px; color: var(--muted); border: 1px solid var(--border); padding: 2px 6px; border-radius: 999px; }
+
+  /* Main */
+  main { flex: 1; min-width: 0; padding: 28px 32px; overflow-x: hidden; }
+  .header { display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+  .greeting h1 { font-size: 26px; margin: 0 0 4px; font-weight: 600; }
+  .greeting p { margin: 0; color: var(--muted); font-size: 14px; }
+  .clock { text-align: right; }
+  .clock .time { font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .clock .date { font-size: 13px; color: var(--muted); }
+
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); }
+  .card {
+    grid-column: span 12;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 20px;
+    backdrop-filter: blur(14px);
+  }
+  .stat { grid-column: span 3; }
+  .stat .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+  .stat .value { font-size: 28px; font-weight: 600; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .stat .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .wide { grid-column: span 7; }
+  .narrow { grid-column: span 5; }
+  .card h2 { font-size: 15px; margin: 0 0 14px; font-weight: 600; }
+
+  .bar { height: 8px; background: var(--surface-strong); border-radius: 999px; overflow: hidden; }
+  .bar > div { height: 100%; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .4s ease; }
+
+  .form { display: grid; grid-template-columns: 1fr 120px 150px auto; gap: 8px; margin-bottom: 14px; }
+  input, select {
+    font: inherit; font-size: 14px; color: var(--text);
+    background: var(--surface-strong); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 12px; min-width: 0;
+  }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+  button.primary {
+    font: inherit; font-size: 14px; color: #fff; border: 0; cursor: pointer;
+    background: linear-gradient(135deg, var(--accent), #6a5cff);
+    border-radius: 10px; padding: 10px 16px;
+  }
+  .task-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .task {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 14px; border-radius: 12px; background: var(--surface-strong);
+  }
+  .task input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); flex-shrink: 0; }
+  .task .title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+  .task.done .title { text-decoration: line-through; color: var(--muted); }
+  .badge { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+  .p-tinggi { color: var(--danger); } .p-sedang { color: var(--warn); } .p-rendah { color: var(--ok); }
+  .deadline { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .del { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 18px; padding: 0 4px; }
+  .del:hover { color: var(--danger); }
+  .empty { color: var(--muted); font-size: 14px; padding: 16px 0; text-align: center; }
+  .chart-wrap { position: relative; height: 240px; }
+  .view { display: none; }
+  .view.active { display: block; }
+  .soon-card { text-align: center; padding: 48px 20px; color: var(--muted); }
+  .soon-card h2 { color: var(--text); }
+
+  @media (max-width: 900px) {
+    .stat { grid-column: span 6; }
+    .wide, .narrow { grid-column: span 12; }
+  }
+  @media (max-width: 700px) {
+    body { flex-direction: column; }
+    .sidebar { width: 100%; flex-direction: row; align-items: center; padding: 12px; gap: 12px; overflow-x: auto; }
+    .brand { font-size: 15px; }
+    .nav { flex-direction: row; }
+    .nav button .soon { display: none; }
+    main { padding: 20px 16px 40px; }
+    .clock .time { font-size: 24px; }
+    .form { grid-template-columns: 1fr 1fr; }
+    .form input[type="text"] { grid-column: span 2; }
+    .form button.primary { grid-column: span 2; }
+    .stat { grid-column: span 6; }
+  }
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="brand">ORBIT<span>.</span></div>
+  <nav class="nav" id="nav">
+    <button data-view="dashboard" class="active">◎ Dashboard</button>
+    <button data-view="tasks">☑ Tugas</button>
+    <button data-view="notes">✎ Catatan</button>
+    <button data-view="focus">⏱ Fokus</button>
+    <button data-view="analytics">▦ Analitik</button>
+    <button data-view="settings">⚙ Pengaturan</button>
+  </nav>
+</aside>
+
+<main>
+  <!-- DASHBOARD -->
+  <section class="view active" id="view-dashboard">
+    <div class="header">
+      <div class="greeting">
+        <h1 id="greet">Selamat datang</h1>
+        <p>Ringkasan aktivitas kamu hari ini.</p>
+      </div>
+      <div class="clock">
+        <div class="time" id="clock">--:--:--</div>
+        <div class="date" id="date"></div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card stat">
+        <div class="label">Total tugas</div>
+        <div class="value" id="stat-total">0</div>
+        <div class="sub">Semua tugas</div>
+      </div>
+      <div class="card stat">
+        <div class="label">Selesai</div>
+        <div class="value" id="stat-done">0</div>
+        <div class="sub" id="stat-done-sub">Belum ada tugas</div>
+      </div>
+      <div class="card stat">
+        <div class="label">Tersisa</div>
+        <div class="value" id="stat-left">0</div>
+        <div class="sub">Perlu dikerjakan</div>
+      </div>
+      <div class="card stat">
+        <div class="label">Terlambat</div>
+        <div class="value" id="stat-late">0</div>
+        <div class="sub">Lewat deadline</div>
+      </div>
+
+      <div class="card wide">
+        <h2>Progres penyelesaian</h2>
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:8px">
+          <span>Hari ini</span><span id="progress-text">0%</span>
+        </div>
+        <div class="bar"><div id="progress-bar" style="width:0%"></div></div>
+        <div class="chart-wrap" style="margin-top:20px"><canvas id="chart"></canvas></div>
+      </div>
+
+      <div class="card" style="grid-column: span 12">
+        <h2>Aktivitas hari ini</h2>
+        <div style="display:flex;gap:24px;flex-wrap:wrap;font-size:14px">
+          <div><span style="color:var(--muted)">Tugas selesai:</span> <strong id="act-tasks">0</strong></div>
+          <div><span style="color:var(--muted)">Sesi fokus:</span> <strong id="act-focus">0</strong></div>
+          <div><span style="color:var(--muted)">Catatan terbaru:</span> <strong id="act-note">-</strong></div>
+        </div>
+      </div>
+      <div class="card narrow">
+        <h2>Tugas prioritas</h2>
+        <ul class="task-list" id="dash-list"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- TASKS -->
+  <section class="view" id="view-tasks">
+    <div class="header"><div class="greeting"><h1>Tugas</h1><p>Buat, atur prioritas, dan pantau deadline.</p></div></div>
+    <div class="card">
+      <form class="form" id="task-form">
+        <input type="text" id="t-title" placeholder="Nama tugas..." required>
+        <select id="t-priority">
+          <option value="tinggi">Tinggi</option>
+          <option value="sedang" selected>Sedang</option>
+          <option value="rendah">Rendah</option>
+        </select>
+        <input type="date" id="t-deadline">
+        <button class="primary" id="task-submit" type="submit">Tambah</button>
+      </form>
+      <ul class="task-list" id="task-list"></ul>
+    </div>
+  </section>
+
+  <!-- PLACEHOLDER -->
+  <section class="view" id="view-settings">
+    <div class="header"><div class="greeting"><h1>Pengaturan</h1><p>Sesuaikan tampilan ORBIT.</p></div></div>
+    <div class="grid">
+      <div class="card wide">
+        <h2>Tema</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="primary" data-theme-set="system" type="button">Sistem</button>
+          <button class="primary" data-theme-set="dark" type="button">Gelap</button>
+          <button class="primary" data-theme-set="light" type="button">Terang</button>
+        </div>
+      </div>
+      <div class="card narrow">
+        <h2>Warna aksen</h2>
+        <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <button data-accent="#7b8cff" type="button" aria-label="Ungu kebiruan" style="width:36px;height:36px;border-radius:50%;border:2px solid var(--border);background:#7b8cff;cursor:pointer"></button>
+          <button data-accent="#5ee0d6" type="button" aria-label="Toska" style="width:36px;height:36px;border-radius:50%;border:2px solid var(--border);background:#5ee0d6;cursor:pointer"></button>
+          <button data-accent="#ff8fb1" type="button" aria-label="Merah muda" style="width:36px;height:36px;border-radius:50%;border:2px solid var(--border);background:#ff8fb1;cursor:pointer"></button>
+          <button data-accent="#ffc56b" type="button" aria-label="Kuning" style="width:36px;height:36px;border-radius:50%;border:2px solid var(--border);background:#ffc56b;cursor:pointer"></button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="view" id="view-notes">
+    <div class="header"><div class="greeting"><h1>Catatan</h1><p>Tersimpan otomatis saat kamu mengetik.</p></div></div>
+    <div class="grid">
+      <div class="card narrow">
+        <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
+          <input type="search" id="n-search" placeholder="Cari catatan...">
+          <select id="n-filter"><option>Semua</option><option>Ide</option><option>Kerja</option><option>Pribadi</option></select>
+          <button class="primary" id="n-new" type="button">+ Catatan baru</button>
+        </div>
+        <ul class="task-list" id="n-list"></ul>
+      </div>
+      <div class="card wide">
+        <input type="text" id="n-title" placeholder="Judul catatan" style="width:100%;margin-bottom:8px">
+        <select id="n-cat" style="margin-bottom:8px"><option>Ide</option><option>Kerja</option><option>Pribadi</option></select>
+        <textarea id="n-body" placeholder="Tulis di sini..." style="width:100%;min-height:260px;font:inherit;font-size:14px;color:var(--text);background:var(--surface-strong);border:1px solid var(--border);border-radius:10px;padding:12px;resize:vertical"></textarea>
+        <div id="n-status" style="font-size:12px;color:var(--muted);margin-top:6px"></div>
+        <button id="n-del" type="button" style="margin-top:10px;font:inherit;font-size:13px;color:var(--danger);background:none;border:1px solid var(--border);border-radius:10px;padding:8px 14px;cursor:pointer">Hapus catatan</button>
+      </div>
+    </div>
+  </section>
+  <section class="view" id="view-focus">
+    <div class="header"><div class="greeting"><h1>Fokus</h1><p>Pomodoro 25 menit, lalu istirahat 5 menit.</p></div></div>
+    <div class="grid">
+      <div class="card narrow" style="text-align:center">
+        <div style="display:flex;gap:6px;justify-content:center;margin-bottom:12px;flex-wrap:wrap">
+          <button class="primary" data-kind="pomodoro" type="button">Pomodoro</button>
+          <button class="primary" data-kind="stopwatch" type="button" style="opacity:.5">Stopwatch</button>
+          <button class="primary" data-kind="countdown" type="button" style="opacity:.5">Hitung mundur</button>
+        </div>
+        <input type="number" id="p-cd" value="10" min="1" max="180" style="width:110px;margin-bottom:8px;display:none;text-align:center">
+        <div id="p-mode" style="font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Fokus</div>
+        <div id="p-time" style="font-size:56px;font-weight:600;font-variant-numeric:tabular-nums;margin:12px 0">25:00</div>
+        <div style="display:flex;gap:8px;justify-content:center">
+          <button class="primary" id="p-start" type="button">Mulai</button>
+          <button class="primary" id="p-reset" type="button" style="background:var(--surface-strong);color:var(--text)">Reset</button>
+        </div>
+        <div style="margin-top:18px;font-size:13px;color:var(--muted)">Musik fokus</div>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px">
+          <a href="https://open.spotify.com/" target="_blank" rel="noopener" style="font-size:13px;color:var(--text);text-decoration:none;background:var(--surface-strong);border:1px solid var(--border);border-radius:10px;padding:8px 12px">Buka Spotify</a>
+          <a href="https://music.youtube.com/" target="_blank" rel="noopener" style="font-size:13px;color:var(--text);text-decoration:none;background:var(--surface-strong);border:1px solid var(--border);border-radius:10px;padding:8px 12px">Buka YouTube Music</a>
+        </div>
+      </div>
+      <div class="card wide">
+        <h2>Riwayat sesi fokus</h2>
+        <ul class="task-list" id="p-history"></ul>
+      </div>
+    </div>
+  </section>
+  <section class="view" id="view-analytics">
+    <div class="header"><div class="greeting"><h1>Analitik</h1><p>Ringkasan performa kamu.</p></div></div>
+    <div class="grid">
+      <div class="card stat"><div class="label">Total selesai</div><div class="value" id="a-done">0</div><div class="sub">Semua tugas</div></div>
+      <div class="card stat"><div class="label">Tingkat selesai</div><div class="value" id="a-rate">0%</div><div class="sub">Dari semua tugas</div></div>
+      <div class="card stat"><div class="label">Sesi fokus</div><div class="value" id="a-sessions">0</div><div class="sub">Pomodoro selesai</div></div>
+      <div class="card stat"><div class="label">Catatan</div><div class="value" id="a-notes">0</div><div class="sub">Tersimpan</div></div>
+      <div class="card wide">
+        <h2>Tugas selesai per prioritas</h2>
+        <div class="chart-wrap"><canvas id="a-chart"></canvas></div>
+      </div>
+      <div class="card narrow">
+        <h2>Target</h2>
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:8px"><span>Target 5 tugas selesai</span><span id="a-target-text">0/5</span></div>
+        <div class="bar"><div id="a-target-bar" style="width:0%"></div></div>
+        <p id="a-target-note" style="font-size:13px;color:var(--muted);margin-top:14px"></p>
+      </div>
+      <div class="card" style="grid-column: span 12">
+        <h2>Statistik 7 hari terakhir</h2>
+        <div id="w-summary" style="font-size:14px;margin-bottom:12px;color:var(--muted)"></div>
+        <div class="chart-wrap"><canvas id="w-chart"></canvas></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  // ---------- State (in-memory) ----------
+  var STORE_KEY = "orbit-v1";
+  var saved = null;
+  try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null"); } catch (e) { saved = null; }
+  var tasks = saved && saved.tasks ? saved.tasks : [
+    { id: 1, title: "Rapikan dashboard ORBIT", priority: "tinggi", deadline: todayISO(0), done: false },
+    { id: 2, title: "Baca catatan meeting", priority: "sedang", deadline: todayISO(1), done: true },
+    { id: 3, title: "Olahraga 30 menit", priority: "rendah", deadline: "", done: false }
+  ];
+  var nextId = saved && saved.nextId ? saved.nextId : 4;
+  var chart = null;
+
+  function todayISO(offsetDays) {
+    var d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    return d.toISOString().slice(0, 10);
+  }
+
+  // ---------- Greeting & clock ----------
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function tick() {
+    var now = new Date();
+    var h = now.getHours();
+    var greet = h < 11 ? "Selamat pagi" : h < 15 ? "Selamat siang" : h < 18 ? "Selamat sore" : "Selamat malam";
+    document.getElementById("greet").textContent = greet + ", fokus dulu yuk";
+    document.getElementById("clock").textContent = pad(h) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds());
+    document.getElementById("date").textContent = now.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  }
+  tick();
+  setInterval(tick, 1000);
+
+  // ---------- Persistence ----------
+  function persist() {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({
+        tasks: tasks, nextId: nextId, notes: notes, nextNoteId: nextNoteId, sessions: sessions
+      }));
+    } catch (e) { /* penyimpanan tidak tersedia, data tetap ada di halaman */ }
+  }
+
+  // ---------- Helpers ----------
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  var prioOrder = { tinggi: 0, sedang: 1, rendah: 2 };
+  var prioLabel = { tinggi: "Tinggi", sedang: "Sedang", rendah: "Rendah" };
+
+  function isLate(t) { return !t.done && t.deadline && t.deadline < todayISO(0); }
+
+  function taskRow(t, withControls) {
+    var dl = t.deadline ? "📅 " + t.deadline : "";
+    var late = isLate(t) ? ' style="color:var(--danger)"' : "";
+    return '<li class="task ' + (t.done ? "done" : "") + '">' +
+      '<input type="checkbox" data-act="toggle" data-id="' + t.id + '"' + (t.done ? " checked" : "") + ">" +
+      '<div class="title">' + esc(t.title) + (dl ? '<div class="deadline"' + late + ">" + dl + "</div>" : "") + "</div>" +
+      '<span class="badge p-' + t.priority + '">' + prioLabel[t.priority] + "</span>" +
+      (withControls ? '<button class="del" data-act="edit" data-id="' + t.id + '" aria-label="Edit">✎</button>' : "") +
+      (withControls ? '<button class="del" data-act="delete" data-id="' + t.id + '" aria-label="Hapus">×</button>' : "") +
+      "</li>";
+  }
+
+  // ---------- Render ----------
+  function render() {
+    var total = tasks.length;
+    var done = tasks.filter(function (t) { return t.done; }).length;
+    var left = total - done;
+    var late = tasks.filter(isLate).length;
+    var pct = total ? Math.round((done / total) * 100) : 0;
+
+    document.getElementById("stat-total").textContent = total;
+    document.getElementById("stat-done").textContent = done;
+    document.getElementById("stat-done-sub").textContent = total ? pct + "% dari total" : "Belum ada tugas";
+    document.getElementById("stat-left").textContent = left;
+    document.getElementById("stat-late").textContent = late;
+    document.getElementById("progress-text").textContent = pct + "%";
+    document.getElementById("progress-bar").style.width = pct + "%";
+
+    var sorted = tasks.slice().sort(function (a, b) {
+      if (a.done !== b.done) return a.done ? 1 : -1;
+      return prioOrder[a.priority] - prioOrder[b.priority];
+    });
+
+    var dashTop = sorted.filter(function (t) { return !t.done; }).slice(0, 5);
+    document.getElementById("dash-list").innerHTML = dashTop.length
+      ? dashTop.map(function (t) { return taskRow(t, false); }).join("")
+      : '<li class="empty">Semua tugas selesai 🎉</li>';
+
+    document.getElementById("task-list").innerHTML = sorted.length
+      ? sorted.map(function (t) { return taskRow(t, true); }).join("")
+      : '<li class="empty">Belum ada tugas. Tambahkan yang pertama.</li>';
+
+    renderChart();
+    renderAnalytics();
+    renderActivity();
+    persist();
+  }
+
+  function renderChart() {
+    tasks.forEach(function (t) {
+      if (t.done && !t.doneAt) t.doneAt = todayISO(0);
+      if (!t.done) t.doneAt = null;
+    });
+    var labels = [], values = [];
+    for (var i = 6; i >= 0; i--) {
+      var day = todayISO(-i);
+      labels.push(new Date(day + "T00:00:00").toLocaleDateString("id-ID", { weekday: "short" }));
+      var created = tasks.filter(function (t) { return t.doneAt === day; }).length;
+      values.push(created);
+    }
+    // Seluruh tugas selesai dihitung per deadline; hari tanpa data tampil 0.
+    if (typeof Chart === "undefined") return;
+    if (!chart) {
+      chart = new Chart(document.getElementById("chart"), {
+        type: "bar",
+        data: {
+          labels: labels,
+          datasets: [{ label: "Tugas selesai", data: values, backgroundColor: "rgba(123,140,255,0.6)", borderRadius: 8 }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { stepSize: 1, color: "#8a8fa3" }, grid: { color: "rgba(255,255,255,0.05)" } },
+            x: { ticks: { color: "#8a8fa3" }, grid: { display: false } }
+          }
+        }
+      });
+    } else {
+      chart.data.labels = labels;
+      chart.data.datasets[0].data = values;
+      chart.update();
+    }
+  }
+
+  // ---------- Events ----------
+  var editingId = null;
+  function startEdit(id) {
+    var t = tasks.filter(function (x) { return x.id === id; })[0];
+    if (!t) return;
+    editingId = id;
+    document.getElementById("t-title").value = t.title;
+    document.getElementById("t-priority").value = t.priority;
+    document.getElementById("t-deadline").value = t.deadline;
+    document.getElementById("task-submit").textContent = "Simpan";
+    document.getElementById("t-title").focus();
+  }
+
+  document.getElementById("task-form").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var title = document.getElementById("t-title").value.trim();
+    if (!title) return;
+    var pr = document.getElementById("t-priority").value;
+    var dl = document.getElementById("t-deadline").value;
+    if (editingId) {
+      tasks.forEach(function (t) { if (t.id === editingId) { t.title = title; t.priority = pr; t.deadline = dl; } });
+      editingId = null;
+      document.getElementById("task-submit").textContent = "Tambah";
+      e.target.reset();
+      document.getElementById("t-priority").value = "sedang";
+      render();
+      return;
+    }
+    tasks.push({
+      id: nextId++,
+      title: title,
+      priority: document.getElementById("t-priority").value,
+      deadline: document.getElementById("t-deadline").value,
+      done: false
+    });
+    e.target.reset();
+    document.getElementById("t-priority").value = "sedang";
+    render();
+  });
+
+  document.getElementById("task-list").addEventListener("click", function (e) {
+    var el = e.target.closest("[data-act]");
+    if (!el) return;
+    var id = Number(el.getAttribute("data-id"));
+    var act = el.getAttribute("data-act");
+    if (act === "delete") {
+      tasks = tasks.filter(function (t) { return t.id !== id; });
+      render();
+    }
+    if (act === "edit") startEdit(id);
+  });
+  document.getElementById("task-list").addEventListener("change", function (e) {
+    var el = e.target.closest('[data-act="toggle"]');
+    if (!el) return;
+    var id = Number(el.getAttribute("data-id"));
+    tasks.forEach(function (t) { if (t.id === id) t.done = el.checked; });
+    render();
+  });
+  document.getElementById("dash-list").addEventListener("change", function (e) {
+    var el = e.target.closest('[data-act="toggle"]');
+    if (!el) return;
+    var id = Number(el.getAttribute("data-id"));
+    tasks.forEach(function (t) { if (t.id === id) t.done = el.checked; });
+    render();
+  });
+
+  // ---------- Navigation ----------
+  document.getElementById("nav").addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-view]");
+    if (!btn) return;
+    var view = btn.getAttribute("data-view");
+    document.querySelectorAll(".nav button").forEach(function (b) { b.classList.toggle("active", b === btn); });
+    document.querySelectorAll(".view").forEach(function (v) { v.classList.toggle("active", v.id === "view-" + view); });
+    if (view === "dashboard") renderChart();
+    if (view === "analytics") {
+      renderAnalytics();
+      renderWeekly();
+    }
+  });
+
+  // ---------- Notes ----------
+  var notes = saved && saved.notes ? saved.notes : [{ id: 1, title: "Ide ORBIT", body: "Sidebar, dashboard, lalu fitur lain.", cat: "Ide" }];
+  var nextNoteId = saved && saved.nextNoteId ? saved.nextNoteId : 2, activeNoteId = notes.length ? notes[0].id : 0;
+
+  function curNote() {
+    return notes.filter(function (n) { return n.id === activeNoteId; })[0];
+  }
+  function renderNotes() {
+    var q = document.getElementById("n-search").value.toLowerCase();
+    var f = document.getElementById("n-filter").value;
+    var list = notes.filter(function (n) {
+      return (f === "Semua" || n.cat === f) && (!q || (n.title + " " + n.body).toLowerCase().indexOf(q) !== -1);
+    });
+    document.getElementById("n-list").innerHTML = list.length ? list.map(function (n) {
+      var active = n.id === activeNoteId ? "box-shadow:inset 3px 0 0 var(--accent);" : "";
+      return '<li class="task" data-note="' + n.id + '" style="cursor:pointer;' + active + '">' +
+        '<div class="title">' + esc(n.title || "Tanpa judul") + '</div>' +
+        '<span class="badge">' + esc(n.cat) + '</span></li>';
+    }).join("") : '<li class="empty">Tidak ada catatan.</li>';
+    persist();
+  }
+  function loadEditor() {
+    var n = curNote();
+    if (!n) {
+      document.getElementById("n-title").value = "";
+      document.getElementById("n-body").value = "";
+      return;
+    }
+    document.getElementById("n-title").value = n.title;
+    document.getElementById("n-cat").value = n.cat;
+    document.getElementById("n-body").value = n.body;
+  }
+  function saveEditor() {
+    var n = curNote();
+    if (!n) return;
+    n.title = document.getElementById("n-title").value;
+    n.cat = document.getElementById("n-cat").value;
+    n.body = document.getElementById("n-body").value;
+    document.getElementById("n-status").textContent = "Tersimpan otomatis";
+    renderNotes();
+  }
+  document.getElementById("n-title").addEventListener("input", saveEditor);
+  document.getElementById("n-body").addEventListener("input", saveEditor);
+  document.getElementById("n-cat").addEventListener("change", saveEditor);
+  document.getElementById("n-search").addEventListener("input", renderNotes);
+  document.getElementById("n-filter").addEventListener("change", renderNotes);
+  document.getElementById("n-new").addEventListener("click", function () {
+    var n = { id: nextNoteId++, title: "", body: "", cat: "Ide" };
+    notes.unshift(n);
+    activeNoteId = n.id;
+    renderNotes();
+    loadEditor();
+    document.getElementById("n-title").focus();
+  });
+  document.getElementById("n-list").addEventListener("click", function (e) {
+    var li = e.target.closest("[data-note]");
+    if (!li) return;
+    activeNoteId = Number(li.getAttribute("data-note"));
+    renderNotes();
+    loadEditor();
+  });
+
+  document.getElementById("n-del").addEventListener("click", function () {
+    if (!curNote()) return;
+    notes = notes.filter(function (n) { return n.id !== activeNoteId; });
+    activeNoteId = notes.length ? notes[0].id : 0;
+    renderNotes();
+    loadEditor();
+  });
+
+  // ---------- Focus (Pomodoro) ----------
+  var FOCUS_SEC = 25 * 60, BREAK_SEC = 5 * 60;
+  var pMode = "fokus", pLeft = FOCUS_SEC, pTimer = null, sessions = saved && saved.sessions ? saved.sessions : [];
+
+  function fmt(s) { return pad(Math.floor(s / 60)) + ":" + pad(s % 60); }
+  function pStop() { clearInterval(pTimer); pTimer = null; }
+  function pRender() {
+    document.getElementById("p-time").textContent = fmt(pLeft);
+    var label = pKind === "pomodoro" ? (pMode === "fokus" ? "Fokus" : "Istirahat") : pKind === "stopwatch" ? "Stopwatch" : "Hitung mundur";
+    document.getElementById("p-mode").textContent = label;
+    document.getElementById("p-start").textContent = pTimer ? "Jeda" : "Mulai";
+  }
+  function pRenderHistory() {
+    document.getElementById("p-history").innerHTML = sessions.length ? sessions.map(function (s) {
+      return '<li class="task"><div class="title">' + esc(s.label || "Sesi fokus") + '</div><span class="deadline">' + s.when + '</span></li>';
+    }).join("") : '<li class="empty">Belum ada sesi selesai.</li>';
+    persist();
+  }
+  var pKind = "pomodoro";
+  function nowTime() { return new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }); }
+  function cdMinutes() {
+    var v = parseInt(document.getElementById("p-cd").value, 10);
+    return isNaN(v) || v < 1 ? 10 : Math.min(v, 180);
+  }
+  function pInitial() {
+    return pKind === "pomodoro" ? FOCUS_SEC : pKind === "countdown" ? cdMinutes() * 60 : 0;
+  }
+  function pReset() {
+    pStop();
+    pMode = "fokus";
+    pLeft = pInitial();
+  }
+  document.querySelectorAll("[data-kind]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      pKind = b.getAttribute("data-kind");
+      document.querySelectorAll("[data-kind]").forEach(function (x) { x.style.opacity = x === b ? "1" : ".5"; });
+      document.getElementById("p-cd").style.display = pKind === "countdown" ? "" : "none";
+      pReset();
+      pRender();
+    });
+  });
+  document.getElementById("p-cd").addEventListener("change", function () {
+    if (!pTimer) { pLeft = pInitial(); pRender(); }
+  });
+
+  document.getElementById("p-start").addEventListener("click", function () {
+    if (pTimer) { pStop(); pRender(); return; }
+    pTimer = setInterval(function () {
+      if (pKind === "stopwatch") { pLeft++; pRender(); return; }
+      pLeft--;
+      if (pLeft <= 0) {
+        pStop();
+        if (pKind === "countdown") {
+          sessions.unshift({ when: nowTime(), label: "Hitung mundur " + cdMinutes() + " menit", day: todayISO(0) });
+          pLeft = pInitial();
+        } else if (pMode === "fokus") {
+          sessions.unshift({ when: nowTime(), label: "Sesi fokus 25 menit", day: todayISO(0) });
+          pMode = "istirahat";
+          pLeft = BREAK_SEC;
+        } else {
+          pMode = "fokus";
+          pLeft = FOCUS_SEC;
+        }
+        pRenderHistory();
+      }
+      pRender();
+    }, 1000);
+    pRender();
+  });
+  document.getElementById("p-reset").addEventListener("click", function () {
+    pReset();
+    pRender();
+  });
+
+  // ---------- Analytics ----------
+  var aChart = null;
+  function renderAnalytics() {
+    var total = tasks.length;
+    var done = tasks.filter(function (t) { return t.done; }).length;
+    document.getElementById("a-done").textContent = done;
+    document.getElementById("a-rate").textContent = (total ? Math.round((done / total) * 100) : 0) + "%";
+    document.getElementById("a-sessions").textContent = sessions.length;
+    document.getElementById("a-notes").textContent = notes.length;
+
+    var tgt = Math.min(done, 5);
+    document.getElementById("a-target-text").textContent = tgt + "/5";
+    document.getElementById("a-target-bar").style.width = (tgt / 5 * 100) + "%";
+    document.getElementById("a-target-note").textContent = done >= 5
+      ? "Target tercapai, kerja bagus!"
+      : "Selesaikan " + (5 - done) + " tugas lagi untuk mencapai target.";
+
+    if (typeof Chart === "undefined") return;
+    var counts = ["tinggi", "sedang", "rendah"].map(function (p) {
+      return tasks.filter(function (t) { return t.done && t.priority === p; }).length;
+    });
+    var data = {
+      labels: ["Tinggi", "Sedang", "Rendah"],
+      datasets: [{
+        data: counts,
+        backgroundColor: ["rgba(255,107,138,0.7)", "rgba(255,197,107,0.7)", "rgba(107,230,160,0.7)"],
+        borderWidth: 0
+      }]
+    };
+    if (!aChart) {
+      aChart = new Chart(document.getElementById("a-chart"), {
+        type: "doughnut",
+        data: data,
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: "bottom", labels: { color: "#8a8fa3" } } }
+        }
+      });
+    } else {
+      aChart.data = data;
+      aChart.update();
+    }
+  }
+
+  // ---------- Aktivitas & statistik mingguan ----------
+  function renderActivity() {
+    var today = todayISO(0);
+    document.getElementById("act-tasks").textContent = tasks.filter(function (t) { return t.doneAt === today; }).length;
+    document.getElementById("act-focus").textContent = sessions.filter(function (s) { return s.day === today; }).length;
+    document.getElementById("act-note").textContent = notes.length ? (notes[0].title || "Tanpa judul") : "-";
+  }
+
+  var wChart = null;
+  function renderWeekly() {
+    var labels = [], doneArr = [], focusArr = [];
+    for (var i = 6; i >= 0; i--) {
+      var day = todayISO(-i);
+      labels.push(new Date(day + "T00:00:00").toLocaleDateString("id-ID", { weekday: "short", day: "numeric" }));
+      doneArr.push(tasks.filter(function (t) { return t.doneAt === day; }).length);
+      focusArr.push(sessions.filter(function (s) { return s.day === day; }).length);
+    }
+    var totalDone = doneArr.reduce(function (a, b) { return a + b; }, 0);
+    var totalFocus = focusArr.reduce(function (a, b) { return a + b; }, 0);
+    document.getElementById("w-summary").textContent =
+      "7 hari terakhir: " + totalDone + " tugas selesai dan " + totalFocus + " sesi fokus.";
+
+    if (typeof Chart === "undefined") return;
+    var data = {
+      labels: labels,
+      datasets: [
+        { label: "Tugas selesai", data: doneArr, backgroundColor: "rgba(123,140,255,0.7)", borderRadius: 6 },
+        { label: "Sesi fokus", data: focusArr, backgroundColor: "rgba(94,224,214,0.7)", borderRadius: 6 }
+      ]
+    };
+    if (!wChart) {
+      wChart = new Chart(document.getElementById("w-chart"), {
+        type: "bar",
+        data: data,
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: "#8a8fa3" } } },
+          scales: {
+            y: { beginAtZero: true, ticks: { stepSize: 1, color: "#8a8fa3" }, grid: { color: "rgba(255,255,255,0.05)" } },
+            x: { ticks: { color: "#8a8fa3" }, grid: { display: false } }
+          }
+        }
+      });
+    } else {
+      wChart.data = data;
+      wChart.update();
+    }
+  }
+
+  // ---------- Settings ----------
+  var prefs = { theme: "system", accent: "#7b8cff" };
+  try {
+    var sp = JSON.parse(localStorage.getItem("orbit-prefs") || "null");
+    if (sp) prefs = sp;
+  } catch (e) { /* abaikan */ }
+  function applyPrefs() {
+    var root = document.documentElement;
+    if (prefs.theme === "system") root.removeAttribute("data-theme");
+    else root.setAttribute("data-theme", prefs.theme);
+    root.style.setProperty("--accent", prefs.accent);
+    try { localStorage.setItem("orbit-prefs", JSON.stringify(prefs)); } catch (e) { /* abaikan */ }
+  }
+  document.querySelectorAll("[data-theme-set]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      prefs.theme = b.getAttribute("data-theme-set");
+      applyPrefs();
+    });
+  });
+  document.querySelectorAll("[data-accent]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      prefs.accent = b.getAttribute("data-accent");
+      applyPrefs();
+    });
+  });
+  applyPrefs();
+
+  renderNotes();
+  loadEditor();
+  pRender();
+  pRenderHistory();
+
+  render();
+})();
+</script>
+</body>
+</html>
